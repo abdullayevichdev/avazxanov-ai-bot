@@ -20,7 +20,7 @@ class Database:
                 username TEXT,
                 first_name TEXT,
                 last_name TEXT,
-                language_code TEXT DEFAULT 'en',
+                language_code TEXT DEFAULT 'uz',
                 join_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 last_active TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 is_blocked BOOLEAN DEFAULT 0,
@@ -79,7 +79,7 @@ class Database:
         self.conn.commit()
     
     def add_user(self, user_id: int, username: str = None, first_name: str = None, 
-                 last_name: str = None, language_code: str = 'en') -> bool:
+                 last_name: str = None, language_code: str = 'uz') -> bool:  # Default to Uzbek
         """Add or update user in database"""
         try:
             cursor = self.conn.cursor()
@@ -203,6 +203,21 @@ class Database:
         cursor = self.conn.cursor()
         cursor.execute('SELECT user_id FROM users WHERE is_blocked = 0')
         return [row[0] for row in cursor.fetchall()]
+    
+    def get_user_language(self, user_id: int) -> str:
+        """Get user's preferred language"""
+        cursor = self.conn.cursor()
+        cursor.execute('SELECT language_code FROM users WHERE user_id = ?', (user_id,))
+        row = cursor.fetchone()
+        return row[0] if row else 'uz'
+    
+    def set_user_language(self, user_id: int, language_code: str):
+        """Set user's preferred language"""
+        cursor = self.conn.cursor()
+        cursor.execute('''
+            UPDATE users SET language_code = ? WHERE user_id = ?
+        ''', (language_code, user_id))
+        self.conn.commit()
     
     def close(self):
         """Close database connection"""

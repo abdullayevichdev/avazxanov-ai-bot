@@ -4,38 +4,24 @@ from config import EMOJI, ENABLE_PAYMENT_DEMO, PAYMENT_PROVIDER_TOKEN
 from utils.keyboards import get_payment_menu_keyboard, get_back_button
 from utils.decorators import handle_errors, track_user_activity
 from database import db
+from language import get_text, get_social_links
 
 @handle_errors
 @track_user_activity
 async def payment_menu_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Show payment demo menu"""
+    """Show payment menu with card information"""
     query = update.callback_query
     await query.answer()
     
-    text = (
-        f"{EMOJI['payment']} <b>Payment Integration Demo</b>\n\n"
-        "This showcases a complete payment flow:\n\n"
-        "💎 <b>Premium Plan</b> - $9.99/month\n"
-        "├ AI Text Generation\n"
-        "├ Basic File Processing\n"
-        "└ Email Support\n\n"
-        "🌟 <b>Pro Plan</b> - $19.99/month\n"
-        "├ All Premium Features\n"
-        "├ Advanced AI Tools\n"
-        "├ Unlimited File Processing\n"
-        "└ Priority Support\n\n"
-        "🚀 <b>Enterprise</b> - $49.99/month\n"
-        "├ All Pro Features\n"
-        "├ Custom Integrations\n"
-        "├ Dedicated Account Manager\n"
-        "└ SLA Guarantee\n\n"
-        "<i>This is a demonstration - no actual charges will occur</i>"
-    )
+    user_id = update.effective_user.id
+    lang = db.get_user_language(user_id)
+    
+    text = get_text('payment_menu_title', lang)
     
     try:
-        await query.edit_message_text(text, parse_mode='HTML', reply_markup=get_payment_menu_keyboard())
+        await query.edit_message_text(text + get_social_links(lang), parse_mode='HTML', reply_markup=get_payment_menu_keyboard(lang))
     except:
-        await query.message.reply_text(text, parse_mode='HTML', reply_markup=get_payment_menu_keyboard())
+        await query.message.reply_text(text + get_social_links(lang), parse_mode='HTML', reply_markup=get_payment_menu_keyboard(lang))
 
 @handle_errors
 async def payment_premium_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -101,14 +87,14 @@ async def show_payment_demo(query, title: str, amount: int, description: str):
         # Try to edit the message first
         try:
             await query.edit_message_text(
-                demo_text,
+                demo_text + get_social_links(db.get_user_language(query.from_user.id)),
                 parse_mode='HTML',
                 reply_markup=get_payment_menu_keyboard()
             )
         except:
             # If edit fails, send new message
             await query.message.reply_text(
-                demo_text,
+                demo_text + get_social_links(db.get_user_language(query.from_user.id)),
                 parse_mode='HTML',
                 reply_markup=get_payment_menu_keyboard()
             )
@@ -132,13 +118,13 @@ async def show_payment_demo(query, title: str, amount: int, description: str):
         )
         try:
             await query.edit_message_text(
-                fallback_text,
+                fallback_text + get_social_links(db.get_user_language(query.from_user.id)),
                 parse_mode='HTML',
                 reply_markup=get_payment_menu_keyboard()
             )
         except:
             await query.message.reply_text(
-                fallback_text,
+                fallback_text + get_social_links(db.get_user_language(query.from_user.id)),
                 parse_mode='HTML',
                 reply_markup=get_payment_menu_keyboard()
             )
@@ -148,6 +134,12 @@ async def precheckout_handler(update: Update, context: ContextTypes.DEFAULT_TYPE
     """Handle pre-checkout query"""
     query = update.pre_checkout_query
     await query.answer(ok=True)
+
+@handle_errors
+async def copy_card_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle copy card button press"""
+    query = update.callback_query
+    await query.answer("📋 Card number copied to clipboard!", show_alert=True)
 
 @handle_errors
 async def successful_payment_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -163,7 +155,7 @@ async def successful_payment_handler(update: Update, context: ContextTypes.DEFAU
         f"<b>Amount:</b> ${payment.total_amount/100:.2f}\n\n"
         "Your subscription has been activated!\n"
         "You will receive a confirmation email shortly.\n\n"
-        "<i>Thank you for your purchase!</i>",
+        "<i>Thank you for your purchase!</i>" + get_social_links(db.get_user_language(user_id)),
         parse_mode='HTML',
         reply_markup=get_back_button()
     )

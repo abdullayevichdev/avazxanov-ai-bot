@@ -1,5 +1,7 @@
 import logging
-from telegram import Update
+import pytz
+import warnings
+from telegram import Update, InlineKeyboardMarkup, InlineKeyboardButton
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -18,21 +20,24 @@ from handlers.ai_features import (
     ai_menu_handler, ai_text_handler, ai_image_handler,
     ai_summarize_handler, ai_reply_handler, process_ai_text
 )
-from handlers.file_processing import (
-    file_menu_handler, pdf_handler, image_compress_handler,
-    file_info_handler, process_pdf_file, process_image_file, process_file_info
-)
 from handlers.payment_demo import (
     payment_menu_handler, payment_premium_handler, payment_pro_handler,
-    payment_enterprise_handler, precheckout_handler, successful_payment_handler
+    payment_enterprise_handler, precheckout_handler, successful_payment_handler,
+    copy_card_handler
 )
 from handlers.admin_panel import (
     admin_command, admin_stats_handler, admin_users_handler,
     admin_broadcast_handler, process_broadcast
 )
+from handlers.settings import (
+    notifications_settings_handler, theme_settings_handler, 
+    privacy_settings_handler, handle_notification_toggle,
+    handle_theme_change, handle_privacy_action
+)
 
-from utils.keyboards import get_main_menu_keyboard, get_settings_keyboard
+from utils.keyboards import get_main_menu_keyboard, get_settings_keyboard, get_language_keyboard
 from utils.decorators import handle_errors
+from language import get_text, get_social_links
 
 # Enable logging
 logging.basicConfig(
@@ -50,6 +55,8 @@ async def callback_query_router(update: Update, context: ContextTypes.DEFAULT_TY
     """Route callback queries to appropriate handlers"""
     query = update.callback_query
     data = query.data
+    user_id = update.effective_user.id
+    lang = db.get_user_language(user_id)
     
     # Helper function to safely edit or send new message
     async def safe_send_or_edit(text, markup):
@@ -71,17 +78,14 @@ async def callback_query_router(update: Update, context: ContextTypes.DEFAULT_TY
     # Menu navigation
     if data == 'back_main':
         await query.answer()
-        from config import MESSAGES
         await safe_send_or_edit(
-            MESSAGES['welcome'],
-            get_main_menu_keyboard()
+            get_text('welcome', lang),
+            get_main_menu_keyboard(lang)
         )
     
     elif data == 'menu_ai':
         await ai_menu_handler(update, context)
     
-    elif data == 'menu_files':
-        await file_menu_handler(update, context)
     
     elif data == 'menu_payment':
         await payment_menu_handler(update, context)
@@ -92,23 +96,18 @@ async def callback_query_router(update: Update, context: ContextTypes.DEFAULT_TY
     
     elif data == 'menu_help':
         await query.answer()
-        from config import MESSAGES
         await safe_send_or_edit(
-            MESSAGES['help'],
-            get_main_menu_keyboard()
+            get_text('help', lang),
+            get_main_menu_keyboard(lang)
         )
     
     elif data == 'menu_settings':
         await query.answer()
         await safe_send_or_edit(
-            f"{EMOJI['settings']} <b>Settings</b>\n\n"
-            "Customize your bot experience:\n\n"
-            "🔔 <b>Notifications</b> - Manage alerts\n"
-            "🌐 <b>Language</b> - Choose your language\n"
-            "🎨 <b>Theme</b> - Personalize appearance\n"
-            "🔐 <b>Privacy</b> - Security settings",
-            get_settings_keyboard()
+            get_text('settings_title', lang),
+            get_settings_keyboard(lang)
         )
+    
     
     # AI Features
     elif data == 'ai_text':
@@ -120,29 +119,95 @@ async def callback_query_router(update: Update, context: ContextTypes.DEFAULT_TY
     elif data == 'ai_reply':
         await ai_reply_handler(update, context)
     
-    # File Processing
-    elif data == 'file_pdf':
-        await pdf_handler(update, context)
-    elif data == 'file_image':
-        await image_compress_handler(update, context)
-    elif data == 'file_info':
-        await file_info_handler(update, context)
-    elif data == 'file_convert':
-        await query.answer()
-        await safe_send_or_edit(
-            "🔄 <b>Format Converter</b>\n\n"
-            "This feature would convert between different file formats!\n\n"
-            "<i>Demo: Shows file conversion capabilities</i>",
-            get_main_menu_keyboard()
-        )
     
     # Payment
+    elif data == 'copy_card':
+        await copy_card_handler(update, context)
     elif data == 'pay_premium':
         await payment_premium_handler(update, context)
     elif data == 'pay_pro':
         await payment_pro_handler(update, context)
     elif data == 'pay_enterprise':
         await payment_enterprise_handler(update, context)
+    
+    # Settings - Language Selection
+    elif data == 'settings_lang':
+        await query.answer()
+        await safe_send_or_edit(
+            get_text('language_select', lang),
+            get_language_keyboard(lang)
+        )
+    elif data == 'lang_uz':
+        db.set_user_language(user_id, 'uz')
+        await query.answer("✅ Til o'zbekchaga o'zgartirildi!", show_alert=True)
+        await safe_send_or_edit(
+            get_text('welcome', 'uz'),
+            get_main_menu_keyboard('uz')
+        )
+    elif data == 'lang_en':
+        db.set_user_language(user_id, 'en')
+        await query.answer("✅ Language changed to English!", show_alert=True)
+        await safe_send_or_edit(
+            get_text('welcome', 'en'),
+            get_main_menu_keyboard('en')
+        )
+    
+    # Settings - Notifications
+    elif data == 'settings_notif':
+        await notifications_settings_handler(update, context)
+    elif data == 'notif_toggle_on':
+        await handle_notification_toggle(update, context, enable=True)
+    elif data == 'notif_toggle_off':
+        await handle_notification_toggle(update, context, enable=False)
+    elif data == 'notif_sound_toggle':
+        await query.answer(get_text('notif_enabled', lang), show_alert=True)
+        await notifications_settings_handler(update, context)
+    
+    # Settings - Theme
+    elif data == 'settings_theme':
+        await theme_settings_handler(update, context)
+    elif data == 'theme_set_light':
+        await handle_theme_change(update, context, 'light')
+    elif data == 'theme_set_dark':
+        await handle_theme_change(update, context, 'dark')
+    elif data == 'theme_set_auto':
+        await handle_theme_change(update, context, 'auto')
+    
+    # Settings - Privacy
+    elif data == 'settings_privacy':
+        await privacy_settings_handler(update, context)
+    elif data == 'privacy_view_data':
+        await handle_privacy_action(update, context, 'view_data')
+    elif data == 'privacy_delete_data':
+        await handle_privacy_action(update, context, 'delete_data')
+    elif data == 'privacy_blocklist':
+        await handle_privacy_action(update, context, 'blocklist')
+    elif data == 'privacy_delete_confirm_yes':
+        await query.answer()
+        user_id = update.effective_user.id
+        lang = db.get_user_language(user_id)
+        
+        # Delete user data (in real implementation, you would delete from database)
+        deleted_text = get_text('privacy_delete_success', lang)
+        keyboard = InlineKeyboardMarkup([[
+            InlineKeyboardButton(
+                get_text('back_main', lang),
+                callback_data='back_main'
+            )
+        ]])
+        
+        try:
+            await query.edit_message_text(
+                deleted_text,
+                parse_mode='HTML',
+                reply_markup=keyboard
+            )
+        except:
+            await query.message.reply_text(
+                deleted_text,
+                parse_mode='HTML',
+                reply_markup=keyboard
+            )
     
     # Admin
     elif data == 'admin_stats':
@@ -153,22 +218,10 @@ async def callback_query_router(update: Update, context: ContextTypes.DEFAULT_TY
         await admin_broadcast_handler(update, context)
     elif data == 'admin_settings':
         await query.answer()
+        admin_text = get_text('admin_panel', lang, total_users=0, active_today=0, total_messages=0, total_files=0, new_users_24h=0, messages_24h=0, peak_hour='N/A') if lang == 'uz' else "⚙️ <b>Admin Settings</b>\n\nConfigure bot settings, rate limits, and features here.\n\n<i>This is a demo admin interface</i>"
         await safe_send_or_edit(
-            "⚙️ <b>Admin Settings</b>\n\n"
-            "Configure bot settings, rate limits, and features here.\n\n"
-            "<i>This is a demo admin interface</i>",
-            get_main_menu_keyboard()
-        )
-    
-    # Settings
-    elif data.startswith('settings_'):
-        await query.answer()
-        setting_name = data.replace('settings_', '').title()
-        await safe_send_or_edit(
-            f"{EMOJI['settings']} <b>{setting_name} Settings</b>\n\n"
-            f"Configure your {setting_name.lower()} preferences here.\n\n"
-            "<i>This demonstrates customizable user settings</i>",
-            get_settings_keyboard()
+            admin_text,
+            get_main_menu_keyboard(lang)
         )
 
 # ============================================================================
@@ -197,41 +250,35 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
         await process_broadcast(update, context)
     else:
         # Default response
+        user_id = update.effective_user.id
+        lang = db.get_user_language(user_id)
         await update.message.reply_text(
-            "👋 I'm a professional bot showcase!\n\n"
-            "Use /start to see all features or /help for assistance.",
-            reply_markup=get_main_menu_keyboard()
+            get_text('welcome', lang),
+            parse_mode='HTML',
+            reply_markup=get_main_menu_keyboard(lang)
         )
 
 @handle_errors
 async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle document uploads"""
-    awaiting = context.user_data.get('awaiting')
-    
-    if awaiting == 'pdf_file':
-        await process_pdf_file(update, context)
-    elif awaiting == 'file_info':
-        await process_file_info(update, context)
-    else:
-        await update.message.reply_text(
-            "📄 I received your file!\n\n"
-            "Please choose a file operation from the File Tools menu.",
-            reply_markup=get_main_menu_keyboard()
-        )
+    user_id = update.effective_user.id
+    lang = db.get_user_language(user_id)
+    await update.message.reply_text(
+        get_text('welcome', lang),
+        parse_mode='HTML',
+        reply_markup=get_main_menu_keyboard(lang)
+    )
 
 @handle_errors
 async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle photo uploads"""
-    awaiting = context.user_data.get('awaiting')
-    
-    if awaiting == 'image_file':
-        await process_image_file(update, context)
-    else:
-        await update.message.reply_text(
-            "🖼️ Nice image!\n\n"
-            "Use File Tools → Compress Image to optimize it.",
-            reply_markup=get_main_menu_keyboard()
-        )
+    user_id = update.effective_user.id
+    lang = db.get_user_language(user_id)
+    await update.message.reply_text(
+        get_text('welcome', lang),
+        parse_mode='HTML',
+        reply_markup=get_main_menu_keyboard(lang)
+    )
 
 # ============================================================================
 # ERROR HANDLER
@@ -248,6 +295,10 @@ async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 def main():
     """Start the bot"""
     
+    # Suppress warnings
+    warnings.filterwarnings('ignore', category=FutureWarning)
+    warnings.filterwarnings('ignore', category=UserWarning)
+    
     # Verify bot token
     if not BOT_TOKEN:
         print("❌ ERROR: BOT_TOKEN not found!")
@@ -257,8 +308,23 @@ def main():
     print("🤖 Starting Professional Showcase Bot...")
     print(f"📊 Database: {DATABASE_PATH}")
     
-    # Create application
-    application = Application.builder().token(BOT_TOKEN).build()
+    # Set default timezone for APScheduler
+    import os
+    os.environ['TZ'] = 'UTC'
+    
+    # Create application with timezone fix  
+    builder = Application.builder()
+    builder.token(BOT_TOKEN)
+    
+    # Configure defaults with timezone
+    try:
+        from telegram.ext import Defaults
+        defaults = Defaults(tzinfo=pytz.UTC)
+        builder.defaults(defaults)
+    except Exception as e:
+        print(f"Warning: Could not set defaults: {e}")
+    
+    application = builder.build()
     
     # Command handlers
     application.add_handler(CommandHandler("start", start_command))

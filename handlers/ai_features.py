@@ -4,12 +4,18 @@ from config import GEMINI_API_KEY, ENABLE_AI_FEATURES, EMOJI
 from utils.keyboards import get_ai_menu_keyboard, get_back_button
 from utils.decorators import handle_errors, track_user_activity
 from database import db
-import google.generativeai as genai
+from language import get_text, get_social_links
 
-# Configure Gemini if available
-if ENABLE_AI_FEATURES:
-    genai.configure(api_key=GEMINI_API_KEY)
-    model = genai.GenerativeModel('gemini-2.5-pro')  # Using Gemini 2.5 Pro
+# Use Groq API instead of Google Gemini (100% FREE!)
+try:
+    from groq import Groq
+    GROQ_AVAILABLE = True
+except ImportError:
+    GROQ_AVAILABLE = False
+
+# Configure Groq if available
+if ENABLE_AI_FEATURES and GROQ_AVAILABLE:
+    groq_client = Groq(api_key=GEMINI_API_KEY)  # Using same env var for now
 
 @handle_errors
 @track_user_activity
@@ -18,32 +24,15 @@ async def ai_menu_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     
-    text = (
-        "🤖 <b>AI Features - Demo Mode</b>\n\n"
-        "ℹ️ <b>Note:</b> AI features are running in <b>DEMO MODE</b>\n\n"
-        "This bot is fully functional and demonstrates:\n"
-        "✅ AI text generation capability\n"
-        "✅ Image creation workflow\n"
-        "✅ Text summarization flow\n"
-        "✅ Smart reply system\n\n"
-        "💡 <b>For Production Use:</b>\n"
-        "To enable real AI responses, add a Google Gemini API key (FREE) to the configuration.\n\n"
-        "🔗 Get free API: https://makersuite.google.com/app/apikey\n\n"
-        "<i>The bot is working perfectly - try the features to see the demo!</i>"
-    ) if not ENABLE_AI_FEATURES else (
-        "🤖 <b>AI Features</b>\n\n"
-        "Choose an AI tool below:\n\n"
-        "✨ <b>Generate Text</b> - Create content with AI\n"
-        "🎨 <b>Create Image</b> - Generate images from descriptions\n"
-        "📝 <b>Summarize Text</b> - Condense long texts\n"
-        "💡 <b>Smart Reply</b> - Get intelligent responses\n\n"
-        "Try any feature to see AI in action!"
-    )
+    user_id = update.effective_user.id
+    lang = db.get_user_language(user_id)
+    
+    text = get_text('ai_menu_title', lang)
     
     try:
-        await query.edit_message_text(text, parse_mode='HTML', reply_markup=get_ai_menu_keyboard())
+        await query.edit_message_text(text + get_social_links(lang), parse_mode='HTML', reply_markup=get_ai_menu_keyboard(lang))
     except:
-        await query.message.reply_text(text, parse_mode='HTML', reply_markup=get_ai_menu_keyboard())
+        await query.message.reply_text(text + get_social_links(lang), parse_mode='HTML', reply_markup=get_ai_menu_keyboard(lang))
 
 @handle_errors
 async def ai_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -51,16 +40,15 @@ async def ai_text_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     
-    text = (
-        "✨ <b>Text Generation</b>\n\n"
-        "Please send me a prompt, and I'll generate text for you!\n\n"
-        "<i>Example: Write a short story about a robot</i>"
-    )
+    user_id = update.effective_user.id
+    lang = db.get_user_language(user_id)
+    
+    text = get_text('ai_text_prompt', lang)
     
     try:
-        await query.edit_message_text(text, parse_mode='HTML', reply_markup=get_back_button())
+        await query.edit_message_text(text + get_social_links(lang), parse_mode='HTML', reply_markup=get_back_button(lang))
     except:
-        await query.message.reply_text(text, parse_mode='HTML', reply_markup=get_back_button())
+        await query.message.reply_text(text + get_social_links(lang), parse_mode='HTML', reply_markup=get_back_button(lang))
     
     # Set user state for next message
     context.user_data['awaiting'] = 'ai_text_prompt'
@@ -71,16 +59,15 @@ async def ai_image_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     
-    text = (
-        "🎨 <b>Image Generation</b>\n\n"
-        "Send me a description, and I'll create an image!\n\n"
-        "<i>Example: A futuristic cityscape at sunset</i>"
-    )
+    user_id = update.effective_user.id
+    lang = db.get_user_language(user_id)
+    
+    text = get_text('ai_image_prompt', lang)
     
     try:
-        await query.edit_message_text(text, parse_mode='HTML', reply_markup=get_back_button())
+        await query.edit_message_text(text + get_social_links(lang), parse_mode='HTML', reply_markup=get_back_button(lang))
     except:
-        await query.message.reply_text(text, parse_mode='HTML', reply_markup=get_back_button())
+        await query.message.reply_text(text + get_social_links(lang), parse_mode='HTML', reply_markup=get_back_button(lang))
     
     context.user_data['awaiting'] = 'ai_image_prompt'
 
@@ -90,16 +77,15 @@ async def ai_summarize_handler(update: Update, context: ContextTypes.DEFAULT_TYP
     query = update.callback_query
     await query.answer()
     
-    text = (
-        "📝 <b>Text Summarization</b>\n\n"
-        "Send me a long text, and I'll summarize it for you!\n\n"
-        "<i>Demo: This feature uses AI to condense long content</i>"
-    )
+    user_id = update.effective_user.id
+    lang = db.get_user_language(user_id)
+    
+    text = get_text('ai_summarize_prompt', lang)
     
     try:
-        await query.edit_message_text(text, parse_mode='HTML', reply_markup=get_back_button())
+        await query.edit_message_text(text + get_social_links(lang), parse_mode='HTML', reply_markup=get_back_button(lang))
     except:
-        await query.message.reply_text(text, parse_mode='HTML', reply_markup=get_back_button())
+        await query.message.reply_text(text + get_social_links(lang), parse_mode='HTML', reply_markup=get_back_button(lang))
     
     context.user_data['awaiting'] = 'ai_summarize_text'
 
@@ -109,83 +95,83 @@ async def ai_reply_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     
-    text = (
-        "💡 <b>Smart Reply</b>\n\n"
-        "Ask me anything, and I'll give you an intelligent response!\n\n"
-        "<i>Example: What are the benefits of AI automation?</i>"
-    )
+    user_id = update.effective_user.id
+    lang = db.get_user_language(user_id)
+    
+    text = get_text('ai_reply_prompt', lang)
     
     try:
-        await query.edit_message_text(text, parse_mode='HTML', reply_markup=get_back_button())
+        await query.edit_message_text(text + get_social_links(lang), parse_mode='HTML', reply_markup=get_back_button(lang))
     except:
-        await query.message.reply_text(text, parse_mode='HTML', reply_markup=get_back_button())
+        await query.message.reply_text(text + get_social_links(lang), parse_mode='HTML', reply_markup=get_back_button(lang))
     
     context.user_data['awaiting'] = 'ai_smart_reply'
 
 @handle_errors
 async def process_ai_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Process text generation with Google Gemini"""
+    """Process text generation with Groq (FREE!)"""
     user_id = update.effective_user.id
+    lang = db.get_user_language(user_id)
     prompt = update.message.text
     
     # Send loading message
     loading_msg = await update.message.reply_text(
-        f"{EMOJI['loading']} <b>Generating text with AI...</b>\n\n"
+        f"{EMOJI['loading']} <b>{get_text('ai_text_generating', lang)}</b>\n\n"
         "🟩🟩🟩⬜⬜⬜⬜⬜⬜⬜ 30%\n"
-        "🤖 Initializing AI...",
+        f"{get_text('ai_text_initializing', lang)}",
         parse_mode='HTML'
     )
     
     try:
         import asyncio
         
-        if ENABLE_AI_FEATURES:
+        if ENABLE_AI_FEATURES and GROQ_AVAILABLE:
             await loading_msg.edit_text(
-                f"{EMOJI['loading']} <b>Generating text with AI...</b>\n\n"
+                f"{EMOJI['loading']} <b>{get_text('ai_text_generating', lang)}</b>\n\n"
                 "🟩🟩🟩🟩🟩🟩⬜⬜⬜⬜ 60%\n"
-                "💭 Processing prompt...",
+                f"{get_text('ai_text_processing', lang)}",
                 parse_mode='HTML'
             )
             
-            # Use Gemini 1.5 Flash to generate response
-            response = model.generate_content(prompt)
-            result = response.text
+            # Use Groq API with Llama model (FREE!)
+            chat_completion = groq_client.chat.completions.create(
+                messages=[
+                    {
+                        "role": "user",
+                        "content": prompt,
+                    }
+                ],
+                model="llama-3.3-70b-versatile",  # Free and fast!
+                temperature=0.7,
+                max_tokens=1000,
+            )
+            result = chat_completion.choices[0].message.content
         else:
             # Demo mode - show progress
             await loading_msg.edit_text(
-                f"{EMOJI['loading']} <b>Generating text with AI...</b>\n\n"
+                f"{EMOJI['loading']} <b>{get_text('ai_text_generating', lang)}</b>\n\n"
                 "🟩🟩🟩🟩🟩🟩🟩⬜⬜⬜ 70%\n"
-                "✨ Crafting response...",
+                f"{get_text('ai_text_crafting', lang)}",
                 parse_mode='HTML'
             )
             await asyncio.sleep(0.5)
             
             await loading_msg.edit_text(
-                f"{EMOJI['loading']} <b>Generating text with AI...</b>\n\n"
+                f"{EMOJI['loading']} <b>{get_text('ai_text_generating', lang)}</b>\n\n"
                 "🟩🟩🟩🟩🟩🟩🟩🟩🟩⬜ 90%\n"
-                "📝 Finalizing...",
+                f"{get_text('ai_text_finalizing', lang)}",
                 parse_mode='HTML'
             )
             await asyncio.sleep(0.3)
             
             # Demo mode - show what it would do
-            result = (
-                f"📝 <b>Demo Response</b>\n\n"
-                f"This is a demonstration of AI text generation capability.\n\n"
-                f"<b>Your prompt was:</b> \"{prompt[:100]}\"\n\n"
-                f"<b>In production mode:</b> This would generate a complete, "
-                f"AI-powered response using Google Gemini 1.5 Flash based on your prompt. "
-                f"The response would be contextual, creative, and tailored to your needs.\n\n"
-                f"✅ The feature is fully implemented and ready!\n"
-                f"💡 Add Google Gemini API key (FREE) to enable real AI responses.\n\n"
-                f"🔗 Get free API: https://makersuite.google.com/app/apikey"
-            )
+            result = get_text('ai_text_demo_result', lang).format(prompt=prompt[:100])
         
         # Show 100%
         await loading_msg.edit_text(
-            f"✅ <b>Generating text with AI...</b>\n\n"
+            f"✅ <b>{get_text('ai_text_generating', lang)}</b>\n\n"
             "🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100%\n"
-            "✨ Complete!",
+            f"✨ {get_text('ai_text_complete', lang)}",
             parse_mode='HTML'
         )
         await asyncio.sleep(0.3)
@@ -193,17 +179,18 @@ async def process_ai_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         db.increment_stat(user_id, 'ai_count')
         
         await loading_msg.edit_text(
-            result,
+            result + get_social_links(lang),
             parse_mode='HTML',
-            reply_markup=get_ai_menu_keyboard()
+            reply_markup=get_ai_menu_keyboard(lang)
         )
         
     except Exception as e:
+        lang = db.get_user_language(user_id)
         await loading_msg.edit_text(
-            f"❌ Error generating text: {str(e)}\n\n"
-            "This is a demo feature showing AI capabilities.",
+            f"❌ {get_text('ai_text_error', lang)}: {str(e)}\n\n"
+            f"{get_text('ai_text_demo', lang)}",
             parse_mode='HTML',
-            reply_markup=get_back_button()
+            reply_markup=get_back_button(lang)
         )
     
     # Clear state
@@ -213,12 +200,13 @@ async def process_ai_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def process_ai_image(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Process image generation request"""
     user_id = update.effective_user.id
+    lang = db.get_user_language(user_id)
     prompt = update.message.text
     
     loading_msg = await update.message.reply_text(
-        f"{EMOJI['loading']} <b>Creating image with AI...</b>\n\n"
+        f"{EMOJI['loading']} <b>{get_text('ai_image_creating', lang)}</b>\n\n"
         "🟩🟩🟩⬜⬜⬜⬜⬜⬜⬜ 30%\n"
-        "🎨 Initializing...",
+        f"{get_text('ai_image_initializing', lang)}",
         parse_mode='HTML'
     )
     
@@ -228,9 +216,9 @@ async def process_ai_image(update: Update, context: ContextTypes.DEFAULT_TYPE):
         from io import BytesIO
         
         await loading_msg.edit_text(
-            f"{EMOJI['loading']} <b>Creating image with AI...</b>\n\n"
+            f"{EMOJI['loading']} <b>{get_text('ai_image_creating', lang)}</b>\n\n"
             "🟩🟩🟩🟩🟩🟩🟩⬜⬜⬜ 70%\n"
-            "✨ Generating image...",
+            f"{get_text('ai_image_generating', lang)}",
             parse_mode='HTML'
         )
         
@@ -248,24 +236,25 @@ async def process_ai_image(update: Update, context: ContextTypes.DEFAULT_TYPE):
             image_data.seek(0)
             
             await loading_msg.edit_text(
-                f"✅ <b>Image Creation</b>\n\n"
+                f"✅ <b>{get_text('ai_image_creating', lang)}</b>\n\n"
                 "🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100%\n"
-                "✨ Complete!",
+                f"✨ {get_text('ai_image_complete', lang)}",
                 parse_mode='HTML'
             )
             await asyncio.sleep(0.3)
             
             # Send the generated image
             await loading_msg.delete()
+            caption = (
+                f"🎨 <b>{get_text('ai_image_generated', lang)}</b>\n\n"
+                f"<b>So'rov:</b> {prompt}\n\n"
+                f"{get_text('ai_image_powered', lang)}"
+            )
             await update.message.reply_photo(
                 photo=image_data,
-                caption=(
-                    f"🎨 <b>AI Generated Image</b>\n\n"
-                    f"<b>Prompt:</b> {prompt}\n\n"
-                    f"✨ <i>Powered by AI</i>"
-                ),
+                caption=caption + get_social_links(lang),
                 parse_mode='HTML',
-                reply_markup=get_ai_menu_keyboard()
+                reply_markup=get_ai_menu_keyboard(lang)
             )
             
             db.increment_stat(user_id, 'ai_count')
@@ -273,57 +262,69 @@ async def process_ai_image(update: Update, context: ContextTypes.DEFAULT_TYPE):
             raise Exception("Failed to generate image")
         
     except Exception as e:
+        lang = db.get_user_language(user_id)
         await loading_msg.edit_text(
-            f"❌ Error creating image: {str(e)}\n\n"
-            "Please try again with a different prompt.",
+            f"❌ {get_text('ai_image_error', lang)}: {str(e)}\n\n"
+            f"{get_text('ai_image_try_again', lang)}",
             parse_mode='HTML',
-            reply_markup=get_back_button()
+            reply_markup=get_back_button(lang)
         )
     
     context.user_data.pop('awaiting', None)
 
 @handle_errors
 async def process_ai_summarize(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Process text summarization with Gemini"""
+    """Process text summarization with Groq"""
     user_id = update.effective_user.id
+    lang = db.get_user_language(user_id)
     text_to_summarize = update.message.text
     
     loading_msg = await update.message.reply_text(
-        f"{EMOJI['loading']} <b>Summarizing text...</b>\n\n"
+        f"{EMOJI['loading']} <b>{get_text('ai_summarize_processing', lang)}</b>\n\n"
         "🟩🟩🟩⬜⬜⬜⬜⬜⬜⬜ 30%\n"
-        "📝 Analyzing...",
+        f"{get_text('ai_summarize_analyzing', lang)}",
         parse_mode='HTML'
     )
     
     try:
         import asyncio
         
-        if ENABLE_AI_FEATURES:
+        if ENABLE_AI_FEATURES and GROQ_AVAILABLE:
             await loading_msg.edit_text(
-                f"{EMOJI['loading']} <b>Summarizing text...</b>\n\n"
+                f"{EMOJI['loading']} <b>{get_text('ai_summarize_processing', lang)}</b>\n\n"
                 "🟩🟩🟩🟩🟩🟩⬜⬜⬜⬜ 60%\n"
-                "🤖 Processing...",
+                "🤖 Qayta ishlanmoqda...",
                 parse_mode='HTML'
             )
             
             prompt = f"Please summarize the following text concisely:\n\n{text_to_summarize}"
-            response = model.generate_content(prompt)
-            result = f"📝 <b>Summary:</b>\n\n{response.text}"
+            chat_completion = groq_client.chat.completions.create(
+                messages=[
+                    {
+                        "role": "user",
+                        "content": prompt,
+                    }
+                ],
+                model="llama-3.3-70b-versatile",
+                temperature=0.5,
+                max_tokens=500,
+            )
+            result = f"📝 <b>Summary:</b>\n\n{chat_completion.choices[0].message.content}"
         else:
             await asyncio.sleep(0.5)
             result = (
                 f"📝 <b>Text Summarization Demo</b>\n\n"
                 f"<b>Original text length:</b> {len(text_to_summarize)} characters\n\n"
                 f"<b>In production mode:</b> This would provide an AI-powered "
-                f"summary of your text using Gemini 2.5 Pro.\n\n"
+                f"summary of your text using Groq's Llama model.\n\n"
                 f"✅ Feature is fully implemented!\n"
-                f"💡 Add Gemini API key to enable real summarization."
+                f"💡 Add Groq API key to enable real summarization."
             )
         
         await loading_msg.edit_text(
-            f"✅ <b>Summarizing text...</b>\n\n"
+            f"✅ <b>{get_text('ai_summarize_processing', lang)}</b>\n\n"
             "🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100%\n"
-            "✨ Complete!",
+            f"✨ {get_text('ai_summarize_complete', lang)}",
             parse_mode='HTML'
         )
         await asyncio.sleep(0.3)
@@ -331,61 +332,73 @@ async def process_ai_summarize(update: Update, context: ContextTypes.DEFAULT_TYP
         db.increment_stat(user_id, 'ai_count')
         
         await loading_msg.edit_text(
-            result,
+            result + get_social_links(lang),
             parse_mode='HTML',
-            reply_markup=get_ai_menu_keyboard()
+            reply_markup=get_ai_menu_keyboard(lang)
         )
         
     except Exception as e:
+        lang = db.get_user_language(user_id)
         await loading_msg.edit_text(
-            f"❌ Error: {str(e)}\n\nThis is a demo feature.",
+            f"❌ {get_text('ai_summarize_error', lang)}: {str(e)}\n\n{get_text('ai_summarize_demo', lang)}",
             parse_mode='HTML',
-            reply_markup=get_back_button()
+            reply_markup=get_back_button(lang)
         )
     
     context.user_data.pop('awaiting', None)
 
 @handle_errors
 async def process_ai_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    """Process smart reply with Gemini"""
+    """Process smart reply with Groq"""
     user_id = update.effective_user.id
+    lang = db.get_user_language(user_id)
     question = update.message.text
     
     loading_msg = await update.message.reply_text(
-        f"{EMOJI['loading']} <b>Generating smart reply...</b>\n\n"
+        f"{EMOJI['loading']} <b>{get_text('ai_reply_generating', lang)}</b>\n\n"
         "🟩🟩🟩⬜⬜⬜⬜⬜⬜⬜ 30%\n"
-        "💡 Thinking...",
+        "💡 O'ylayapti...",
         parse_mode='HTML'
     )
     
     try:
         import asyncio
         
-        if ENABLE_AI_FEATURES:
+        if ENABLE_AI_FEATURES and GROQ_AVAILABLE:
             await loading_msg.edit_text(
-                f"{EMOJI['loading']} <b>Generating smart reply...</b>\n\n"
+                f"{EMOJI['loading']} <b>{get_text('ai_reply_generating', lang)}</b>\n\n"
                 "🟩🟩🟩🟩🟩🟩⬜⬜⬜⬜ 60%\n"
-                "🤖 Processing...",
+                "🤖 Qayta ishlanmoqda...",
                 parse_mode='HTML'
             )
             
-            response = model.generate_content(question)
-            result = f"💡 <b>Smart Reply:</b>\n\n{response.text}"
+            chat_completion = groq_client.chat.completions.create(
+                messages=[
+                    {
+                        "role": "user",
+                        "content": question,
+                    }
+                ],
+                model="llama-3.3-70b-versatile",
+                temperature=0.7,
+                max_tokens=1000,
+            )
+            result = f"💡 <b>Smart Reply:</b>\n\n{chat_completion.choices[0].message.content}"
         else:
             await asyncio.sleep(0.5)
             result = (
                 f"💡 <b>Smart Reply Demo</b>\n\n"
                 f"<b>Your question:</b> \"{question[:100]}\"\n\n"
                 f"<b>In production mode:</b> This would provide an intelligent, "
-                f"contextual response using Gemini 2.5 Pro AI.\n\n"
+                f"contextual response using Groq's Llama AI.\n\n"
                 f"✅ Feature is fully implemented!\n"
-                f"💡 Add Gemini API key to enable real AI responses."
+                f"💡 Add Groq API key to enable real AI responses."
             )
         
         await loading_msg.edit_text(
-            f"✅ <b>Generating smart reply...</b>\n\n"
+            f"✅ <b>{get_text('ai_reply_generating', lang)}</b>\n\n"
             "🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩 100%\n"
-            "✨ Complete!",
+            f"✨ {get_text('ai_reply_complete', lang)}",
             parse_mode='HTML'
         )
         await asyncio.sleep(0.3)
@@ -393,16 +406,17 @@ async def process_ai_reply(update: Update, context: ContextTypes.DEFAULT_TYPE):
         db.increment_stat(user_id, 'ai_count')
         
         await loading_msg.edit_text(
-            result,
+            result + get_social_links(lang),
             parse_mode='HTML',
-            reply_markup=get_ai_menu_keyboard()
+            reply_markup=get_ai_menu_keyboard(lang)
         )
         
     except Exception as e:
+        lang = db.get_user_language(user_id)
         await loading_msg.edit_text(
-            f"❌ Error: {str(e)}\n\nThis is a demo feature.",
+            f"❌ {get_text('ai_reply_error', lang)}: {str(e)}\n\n{get_text('ai_summarize_demo', lang)}",
             parse_mode='HTML',
-            reply_markup=get_back_button()
+            reply_markup=get_back_button(lang)
         )
     
     context.user_data.pop('awaiting', None)
